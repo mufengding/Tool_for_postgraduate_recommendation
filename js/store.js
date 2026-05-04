@@ -105,11 +105,14 @@ function addAdvisor(advisor) {
   const data = load();
   const a = {
     id: genId(),
+    college: [],
     researchDirection: [],
+    tags: [],
     email: '',
     homepage: '',
     interestLevel: 'B',
     progress: '未联系',
+    lastContactDate: '',
     notes: '',
     ...advisor
   };

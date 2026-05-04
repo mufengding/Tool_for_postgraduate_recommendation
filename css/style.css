@@ -243,6 +243,8 @@ body {
 }
 
 .tag {
+  display: inline-block;
+  white-space: nowrap;
   background: var(--primary-light);
   color: var(--primary);
   padding: 2px 9px;
@@ -328,6 +330,8 @@ body {
   font-size: 12px;
   font-weight: 500;
 }
+.tier-C9 { background: #fce4ec; color: #880e4f; }
+.tier-华五 { background: #e8eaf6; color: #283593; }
 .tier-985 { background: #fdecea; color: #c62828; }
 .tier-211 { background: #fff3e0; color: #e65100; }
 .tier-双一流 { background: #e8f5e9; color: #2e7d32; }
@@ -529,9 +533,9 @@ body {
   font-family: inherit;
 }
 /* Hide browser's yyyy/mm/dd hint when empty, while keeping calendar icon */
-.date-wrap:not(.has-value) .date-field:not(:focus) { color: transparent; }
+.date-wrap:not(.has-value) .date-field:not(:focus) { color: transparent; -webkit-text-fill-color: transparent; }
 .date-wrap.has-value .date-field,
-.date-field:focus { color: var(--text); }
+.date-field:focus { color: var(--text); -webkit-text-fill-color: var(--text); }
 .date-field:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 
 .date-hint {

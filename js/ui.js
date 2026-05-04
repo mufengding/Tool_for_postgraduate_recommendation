@@ -3,17 +3,31 @@
 const PROGRESS_OPTIONS = ['未联系', '已发邮件待回复', '已回复沟通中', '已面试', '已确认接收', '已放弃'];
 const INTEREST_OPTIONS = ['A', 'B', 'C'];
 const TITLE_OPTIONS = ['教授', '副教授', '讲师', '研究员'];
-const TIER_OPTIONS = ['985', '211', '双一流', '其他'];
+const TIER_OPTIONS = ['C9', '华五', '985', '211', '双一流', '其他'];
 const EVENT_TYPE_OPTIONS = ['报名截止', '材料提交', '面试时间', '结果公布', '其他'];
+
+// ===== Interest Label =====
+
+const INTEREST_LABELS = { A: '最想去', B: '比较想', C: '备选' };
+function interestLabel(lvl) { return INTEREST_LABELS[lvl] || lvl; }
 
 // ===== Toast =====
 
 function showToast(msg) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = document.createElement('div');
   t.className = 'toast';
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 2200);
+}
+
+function copyToClipboard(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('已复制：' + text);
+  }).catch(() => {
+    showToast('复制失败');
+  });
 }
 
 // ===== Modal =====
@@ -115,9 +129,9 @@ function renderDashboard() {
 
   container.innerHTML = `
     <div class="stats-row">
-      <div class="stat-card lvl-a"><div class="stat-num">${aCount}</div><div class="stat-label">A 最想去</div></div>
-      <div class="stat-card lvl-b"><div class="stat-num">${bCount}</div><div class="stat-label">B 比较想</div></div>
-      <div class="stat-card lvl-c"><div class="stat-num">${cCount}</div><div class="stat-label">C 备选</div></div>
+      <div class="stat-card lvl-a"><div class="stat-num">${aCount}</div><div class="stat-label">最想去</div></div>
+      <div class="stat-card lvl-b"><div class="stat-num">${bCount}</div><div class="stat-label">比较想</div></div>
+      <div class="stat-card lvl-c"><div class="stat-num">${cCount}</div><div class="stat-label">备选</div></div>
       <div class="stat-card prog-chat"><div class="stat-num">${chattingCount}</div><div class="stat-label">沟通中</div></div>
       <div class="stat-card prog-sent"><div class="stat-num">${sentCount}</div><div class="stat-label">待回复</div></div>
       <div class="stat-card prog-confirmed"><div class="stat-num">${confirmedCount}</div><div class="stat-label">已确认</div></div>
@@ -126,9 +140,9 @@ function renderDashboard() {
     <div class="filters" id="filterBar">
       <select class="filter-select" id="filterInterest" onchange="applyDashboardFilters()">
         <option value="">全部意向</option>
-        <option value="A">A 最想去</option>
-        <option value="B">B 比较想</option>
-        <option value="C">C 备选</option>
+        <option value="A">最想去</option>
+        <option value="B">比较想</option>
+        <option value="C">备选</option>
       </select>
       <select class="filter-select" id="filterProgress" onchange="applyDashboardFilters()">
         <option value="">全部进展</option>
@@ -142,7 +156,7 @@ function renderDashboard() {
         <option value="">全部职称</option>
         ${TITLE_OPTIONS.map(t => `<option value="${t}">${t}</option>`).join('')}
       </select>
-      <input class="filter-input" id="filterSearch" type="text" placeholder="搜索姓名、职称..." oninput="debounceResults()">
+      <input class="filter-input" id="filterSearch" type="text" placeholder="搜索姓名、学院、职称、院校、研究方向..." oninput="debounceResults()">
       <button class="btn btn-primary" onclick="applyDashboardFilters()">筛选</button>
       <button class="btn" onclick="clearFilters()">重置</button>
     </div>
@@ -204,8 +218,10 @@ function buildAdvisorCards(advisors, schools, filterInterest, filterProgress, fi
       const school = schoolMap[a.schoolId];
       return a.name.toLowerCase().includes(kw) ||
         (a.title || '').toLowerCase().includes(kw) ||
+        (Array.isArray(a.college) ? a.college.some(c => c.toLowerCase().includes(kw)) : (a.college || '').toLowerCase().includes(kw)) ||
         (school && school.name.toLowerCase().includes(kw)) ||
         (a.researchDirection || []).some(d => d.toLowerCase().includes(kw)) ||
+        (a.tags || []).some(t => t.toLowerCase().includes(kw)) ||
         (a.notes || '').toLowerCase().includes(kw);
     });
   }
@@ -218,15 +234,17 @@ function buildAdvisorCards(advisors, schools, filterInterest, filterProgress, fi
   return filtered.map(a => {
     const school = schoolMap[a.schoolId];
     const schoolName = school ? school.name : '未知院校';
+    const collegeArr = Array.isArray(a.college) ? a.college : (a.college ? [a.college] : []);
+    const collegeStr = collegeArr.length > 0 ? ' · ' + escapeHtml(collegeArr.join('、')) : '';
     return `
       <div class="advisor-card">
         <div class="card-header">
           <div>
             <div class="card-name">${escapeHtml(a.name)}</div>
-            <div class="card-school">${escapeHtml(schoolName)} · ${escapeHtml(a.title || '')}</div>
+            <div class="card-school">${escapeHtml(schoolName)}${collegeStr} · ${escapeHtml(a.title || '')}</div>
           </div>
           <div class="badges">
-            <span class="badge badge-lvl-${a.interestLevel.toLowerCase()}">${a.interestLevel}</span>
+            <span class="badge badge-lvl-${a.interestLevel.toLowerCase()}">${interestLabel(a.interestLevel)}</span>
             <span class="badge badge-prog-${a.progress}">${a.progress}</span>
           </div>
         </div>
@@ -235,16 +253,22 @@ function buildAdvisorCards(advisors, schools, filterInterest, filterProgress, fi
             ${a.researchDirection.map(d => `<span class="tag">${escapeHtml(d)}</span>`).join('')}
           </div>
         ` : ''}
+        ${(a.tags && a.tags.length > 0) ? `
+          <div class="card-tags">
+            ${a.tags.map(t => `<span class="tag" style="background:#fff3e0;color:#e65100">${escapeHtml(t)}</span>`).join('')}
+          </div>
+        ` : ''}
         ${(a.email || a.homepage) ? `
           <div class="card-contact">
-            ${a.email ? `<span>📧 <a href="mailto:${escapeHtml(a.email)}">${escapeHtml(a.email)}</a></span>` : ''}
+            ${a.email ? `<span style="cursor:pointer" onclick="copyToClipboard('${escapeHtml(a.email)}')">📧 ${escapeHtml(a.email)}</span>` : ''}
             ${a.homepage ? `<span>🔗 <a href="${escapeHtml(a.homepage)}" target="_blank">个人主页</a></span>` : ''}
           </div>
         ` : ''}
+        ${a.lastContactDate ? `<div style="font-size:12px;color:var(--text-secondary);margin-top:4px">最近联系：${escapeHtml(a.lastContactDate)}</div>` : ''}
         ${a.notes ? `<div class="card-notes">${escapeHtml(a.notes)}</div>` : ''}
         <div class="card-actions">
-          <button class="btn btn-sm" onclick="editAdvisor('${a.id}')">编辑</button>
-          <button class="btn btn-sm btn-danger" onclick="deleteAdvisorConfirm('${a.id}')">删除</button>
+          <button class="table-action" onclick="editAdvisor('${a.id}')">编辑</button>
+          <button class="table-action danger" onclick="deleteAdvisorConfirm('${a.id}')">删除</button>
         </div>
       </div>
     `;
@@ -286,16 +310,33 @@ function advisorFormHTML(advisor) {
         </select>
       </div>
       <div class="form-group">
+        <label>所属学院（用逗号分隔，可填多个）</label>
+        <input id="af-college" type="text" value="${escapeHtml(Array.isArray(d.college) ? d.college.join('，') : (d.college || ''))}" placeholder="例：计算机科学与技术学院，人工智能学院">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
         <label>职称</label>
         <select id="af-title">
           <option value="">请选择</option>
           ${TITLE_OPTIONS.map(t => `<option value="${t}" ${d.title === t ? 'selected' : ''}>${t}</option>`).join('')}
         </select>
       </div>
+      <div class="form-group">
+        <label>最近联系</label>
+        <div class="date-wrap${d.lastContactDate ? ' has-value' : ''}">
+          <input id="af-lastContact" class="date-field" type="date" value="${escapeHtml(d.lastContactDate || '')}" onchange="updateDateHint(this)">
+          <span class="date-hint">年/月/日</span>
+        </div>
+      </div>
     </div>
     <div class="form-group">
       <label>研究方向（用逗号分隔）</label>
       <input id="af-directions" type="text" value="${escapeHtml((d.researchDirection || []).join('，'))}" placeholder="例：机器学习，自然语言处理，计算机视觉">
+    </div>
+    <div class="form-group">
+      <label>自定义标签（用逗号分隔）</label>
+      <input id="af-tags" type="text" value="${escapeHtml((d.tags || []).join('，'))}" placeholder="例：强推，边缘计算，需提前联系">
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -311,7 +352,7 @@ function advisorFormHTML(advisor) {
       <div class="form-group">
         <label>意向程度 *</label>
         <select id="af-interest" required>
-          ${INTEREST_OPTIONS.map(l => `<option value="${l}" ${d.interestLevel === l ? 'selected' : ''}>${l} ${l === 'A' ? '最想去' : l === 'B' ? '比较想' : '备选'}</option>`).join('')}
+          ${INTEREST_OPTIONS.map(l => `<option value="${l}" ${d.interestLevel === l ? 'selected' : ''}>${interestLabel(l)}</option>`).join('')}
         </select>
       </div>
       <div class="form-group">
@@ -331,12 +372,18 @@ function advisorFormHTML(advisor) {
 function saveAdvisorFromForm(editId) {
   const name = document.getElementById('af-name').value.trim();
   const schoolId = document.getElementById('af-schoolId').value;
+  const collegeRaw = document.getElementById('af-college').value.trim();
+  const college = collegeRaw
+    ? collegeRaw.split(/[,，、]/).map(c => c.trim()).filter(Boolean)
+    : [];
   const title = document.getElementById('af-title').value;
   const dirsRaw = document.getElementById('af-directions').value;
+  const tagsRaw = document.getElementById('af-tags').value;
   const email = document.getElementById('af-email').value.trim();
   const homepage = document.getElementById('af-homepage').value.trim();
   const interestLevel = document.getElementById('af-interest').value;
   const progress = document.getElementById('af-progress').value;
+  const lastContactDate = document.getElementById('af-lastContact').value;
   const notes = document.getElementById('af-notes').value.trim();
 
   if (!name || !schoolId) {
@@ -347,8 +394,23 @@ function saveAdvisorFromForm(editId) {
   const researchDirection = dirsRaw
     ? dirsRaw.split(/[,，、]/).map(d => d.trim()).filter(Boolean)
     : [];
+  const tags = tagsRaw
+    ? tagsRaw.split(/[,，、]/).map(t => t.trim()).filter(Boolean)
+    : [];
 
-  const data = { name, schoolId, title, researchDirection, email, homepage, interestLevel, progress, notes };
+  // Auto-update lastContactDate when progress changes
+  let finalLastContact = lastContactDate;
+  if (editId && progress) {
+    const advisors = getAdvisors();
+    const old = advisors.find(a => a.id === editId);
+    if (old && old.progress !== progress && progress !== '未联系') {
+      finalLastContact = new Date().toISOString().slice(0, 10);
+    }
+  } else if (!editId && progress && progress !== '未联系') {
+    finalLastContact = lastContactDate || new Date().toISOString().slice(0, 10);
+  }
+
+  const data = { name, schoolId, college, title, researchDirection, tags, email, homepage, interestLevel, progress, lastContactDate: finalLastContact, notes };
 
   if (editId) {
     updateAdvisor(editId, data);
@@ -418,13 +480,45 @@ function renderSchools() {
               <tr id="advisor-panel-${s.id}" class="school-advisors-panel">
                 <td colspan="6">
                   ${schoolAdvisors.length === 0 ? '<em style="color:#999">该院校暂无导师</em>' :
-                    schoolAdvisors.map(a => `
-                      <div style="padding:4px 0;font-size:13px">
-                        <span class="badge badge-lvl-${a.interestLevel.toLowerCase()}" style="margin-right:6px">${a.interestLevel}</span>
-                        ${escapeHtml(a.name)} · ${escapeHtml(a.title || '')}
-                        <span class="badge badge-prog-${a.progress}" style="margin-left:6px">${a.progress}</span>
-                      </div>
-                    `).join('')}
+                    (() => {
+                      const grouped = {};
+                      schoolAdvisors.forEach(a => {
+                        const rawCollege = Array.isArray(a.college) ? a.college : (a.college ? [a.college] : []);
+                        const colleges = rawCollege.length > 0 ? rawCollege : ['未分配学院'];
+                        colleges.forEach(c => {
+                          const key = c || '未分配学院';
+                          if (!grouped[key]) grouped[key] = [];
+                          grouped[key].push(a);
+                        });
+                      });
+                      return Object.entries(grouped).map(([college, advisors]) => `
+                        <div style="margin-bottom:10px">
+                          <div style="font-size:13px;font-weight:600;color:var(--primary);margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${escapeHtml(college)}（${advisors.length}人）</div>
+                          <div style="border:1px solid var(--border);border-radius:8px;overflow:hidden">
+                            ${advisors.map((a, idx) => `
+                              <div style="display:flex;align-items:center;gap:12px;padding:8px 14px;${idx > 0 ? 'border-top:1px solid #f0f0f0;' : ''}transition:background 0.15s;cursor:default" onmouseover="this.style.background='#fafafa'" onmouseout="this.style.background=''">
+                                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;white-space:nowrap">
+                                  <span style="font-size:14px;font-weight:600">${escapeHtml(a.name)}</span>
+                                  <span style="font-size:12px;color:var(--text-secondary)">${escapeHtml(a.title || '')}</span>
+                                  <span class="badge badge-lvl-${a.interestLevel.toLowerCase()}">${interestLabel(a.interestLevel)}</span>
+                                  <span class="badge badge-prog-${a.progress}">${a.progress}</span>
+                                </div>
+                                <div style="display:flex;flex-wrap:wrap;gap:3px;flex:1;min-width:0">
+                                  ${(a.researchDirection || []).map(d => `<span class="tag">${escapeHtml(d)}</span>`).join('')}
+                                  ${(a.tags || []).map(t => `<span class="tag" style="background:#fff3e0;color:#e65100">${escapeHtml(t)}</span>`).join('')}
+                                </div>
+                                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;font-size:12px;color:var(--text-secondary)">
+                                  ${a.email ? `<span style="cursor:pointer;color:var(--primary)" onclick="copyToClipboard('${escapeHtml(a.email)}')">📧</span>` : ''}
+                                  ${a.homepage ? `<a href="${escapeHtml(a.homepage)}" target="_blank" style="color:var(--primary);text-decoration:none">🔗</a>` : ''}
+                                  ${a.lastContactDate ? `<span style="white-space:nowrap">${escapeHtml(a.lastContactDate)}</span>` : ''}
+                                </div>
+                              </div>
+                            `).join('')}
+                          </div>
+                        </div>
+                      `).join('');
+                    })()
+                  }
                 </td>
               </tr>
             `;
@@ -693,7 +787,7 @@ function eventFormHTML(ev) {
         <label>关联导师</label>
         <select id="ef-advisorId">
           <option value="">不限</option>
-          ${advisors.map(a => `<option value="${a.id}" ${d.advisorId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${escapeHtml(a.interestLevel)})</option>`).join('')}
+          ${advisors.map(a => `<option value="${a.id}" ${d.advisorId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${interestLabel(a.interestLevel)})</option>`).join('')}
         </select>
       </div>
     </div>
@@ -749,7 +843,73 @@ function exportData() {
   a.download = 'baoyan_backup_' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
   URL.revokeObjectURL(url);
-  showToast('数据已导出');
+  showToast('JSON 已导出');
+}
+
+function exportMarkdown() {
+  const schools = getSchools();
+  const advisors = getAdvisors();
+  let md = '# 保研导师信息汇总\n\n';
+  md += '> 导出时间：' + new Date().toLocaleString() + '\n\n---\n\n';
+
+  schools.forEach(s => {
+    const schoolAdvisors = advisors.filter(a => a.schoolId === s.id);
+    if (schoolAdvisors.length === 0) return;
+    md += '## ' + s.name + '（' + (s.tier || '其他') + '）\n';
+    if (s.location) md += '📍 ' + s.location + '\n\n';
+    else md += '\n';
+
+    // Group by college
+    const grouped = {};
+    schoolAdvisors.forEach(a => {
+      const rawCollege = Array.isArray(a.college) ? a.college : (a.college ? [a.college] : []);
+      const colleges = rawCollege.length > 0 ? rawCollege : ['未分配学院'];
+      colleges.forEach(c => {
+        const key = c || '未分配学院';
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(a);
+      });
+    });
+
+    Object.entries(grouped).forEach(([college, ad]) => {
+      md += '### ' + college + '（' + ad.length + '人）\n\n';
+      ad.forEach(a => {
+        md += '- **' + a.name + '**';
+        if (a.title) md += ' · ' + a.title;
+        md += ' | 意向: ' + a.interestLevel;
+        md += ' | 进展: ' + a.progress + '\n';
+        if (a.researchDirection && a.researchDirection.length > 0) {
+          md += '  - 研究方向：' + a.researchDirection.join('、') + '\n';
+        }
+        if (a.tags && a.tags.length > 0) {
+          md += '  - 标签：' + a.tags.join('、') + '\n';
+        }
+        if (a.email) {
+          md += '  - 📧 ' + a.email + '\n';
+        }
+        if (a.homepage) {
+          md += '  - 🔗 ' + a.homepage + '\n';
+        }
+        if (a.lastContactDate) {
+          md += '  - 最近联系：' + a.lastContactDate + '\n';
+        }
+        if (a.notes) {
+          md += '  - 备注：' + a.notes + '\n';
+        }
+        md += '\n';
+      });
+    });
+    md += '---\n\n';
+  });
+
+  const blob = new Blob([md], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'baoyan_advisors_' + new Date().toISOString().slice(0, 10) + '.md';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Markdown 已导出');
 }
 
 function importData() {
@@ -780,9 +940,20 @@ let _aiImportData = null;
 
 function openAIImportModal() {
   _aiImportData = null;
+  const systemPrompt = '请将我提供的导师信息整理成以下 JSON 格式输出。严格使用指定的英文字段名，不要使用中文字段名，必须放在一个 advisors 数组中。每个导师需包含以下字段：\n\n- name（必填）：导师姓名\n- title（必填）：职称，如教授、副教授、特任教授等\n- school（必填）：所属院校全称\n- college（必填）：所属学院，必须为字符串数组。若导师属于多个学院，请务必全部列出并放入数组中。例如 ["信息科学技术学院", "人工智能学院"]\n- location（必填）：学校所在城市，例如合肥、南京、上海等\n- universityLevel（必填）：学校层次，根据 school 识别，必须严格从以下选项中选择："C9", "华五", "985", "211", "双一流", "其他"（若同时符合多个，选最高层级，如C9>华五>985）\n- researchDirection（必填）：研究方向，字符串数组\n- email（必填）：电子邮箱\n- homepage（必填）：截图界面浏览器地址栏中显示的完整网址\n- interestLevel（必填）：A/B/C，分别表示最想去/比较想/备选，默认比较想\n- progress（必填）：未联系/已发邮件待回复/已回复沟通中/已面试/已确认接收/已放弃，默认未联系\n- notes（选填）：备注，可放荣誉、奖项等\n\n输出格式示例：\n{\n  "advisors": [\n    {\n      "name": "刘东",\n      "title": "教授",\n      "school": "中国科学技术大学",\n      "college": ["信息科学技术学院"],\n      "location": "合肥",\n      "universityLevel": "华五",\n      "researchDirection": ["图像视频处理", "编码和分析"],\n      "email": "apply4dliu@163.com",\n      "homepage": "https://iatyz.ustc.edu.cn/teacher/profile/name/刘东",\n      "interestLevel": "B",\n      "progress": "未联系",\n      "notes": "2019年国家技术发明二等奖"\n    }\n  ]\n}';
   const bodyHtml = `
-    <p class="ai-import-hint">请将 AI 生成的导师信息粘贴到下方文本框。支持两种格式，一种是一个包含 school 和 advisors 字段的 JSON 对象，另一种是直接包含多个导师对象的 JSON 数组。如果 JSON 被包裹在 Markdown 代码块中（以三个反引号和 json 开头、以三个反引号结尾），解析器会自动提取其中的内容。研究方向字段请使用字符串数组表示。意向程度可选 A、B、C，联系进展可选未联系、已发邮件待回复、已回复沟通中、已面试、已确认接收、已放弃，职称可选教授、副教授、讲师、研究员。</p>
-    <textarea id="ai-import-input" class="ai-import-textarea" placeholder="在此粘贴 AI 输出的内容..."></textarea>
+    <p class="ai-import-hint">可将导师个人信息界面截图发送给 AI，配合下方提示词进行导入。支持两种 JSON 格式：包含 school 和 advisors 的对象，或直接包含多个导师对象的数组。如 JSON 被包裹在 Markdown 代码块中，解析器会自动提取。</p>
+    <div class="form-group" style="margin-bottom:8px">
+      <label style="font-size:13px">系统预设提示词（可复制给 AI 使用）</label>
+      <div style="display:flex;gap:8px">
+        <textarea id="ai-import-prompt" class="ai-import-textarea" style="min-height:100px;font-size:12px" readonly>${escapeHtml(systemPrompt)}</textarea>
+      </div>
+      <button class="btn btn-sm" style="margin-top:6px" onclick="copyAIImportPrompt()">复制提示词</button>
+    </div>
+    <div class="form-group">
+      <label style="font-size:13px">粘贴 AI 输出的 JSON 数据</label>
+      <textarea id="ai-import-input" class="ai-import-textarea" placeholder="在此粘贴 AI 输出的 JSON 内容..."></textarea>
+    </div>
     <div id="ai-import-error" class="ai-import-error"></div>
     <div id="ai-import-preview"></div>
     <div id="ai-import-summary" class="ai-import-summary"></div>
@@ -791,8 +962,18 @@ function openAIImportModal() {
       <button class="btn" id="ai-import-confirm" disabled onclick="executeAIImport()">确认导入</button>
     </div>
   `;
-  showModal('AI 批量导入导师', bodyHtml, null);
+  showModal('JSON 批量导入导师', bodyHtml, null);
   document.getElementById('modalSave').style.display = 'none';
+}
+
+function copyAIImportPrompt() {
+  const ta = document.getElementById('ai-import-prompt');
+  if (!ta) return;
+  navigator.clipboard.writeText(ta.value).then(() => {
+    showToast('提示词已复制到剪贴板');
+  }).catch(() => {
+    showToast('复制失败，请手动选择复制');
+  });
 }
 
 function hideAIImportModal() {
@@ -867,7 +1048,9 @@ function parseAIImportInput(text) {
     const advisor = {
       name: a.name.trim(),
       title: a.title || '',
+      college: Array.isArray(a.college) ? a.college.filter(Boolean) : (a.college ? [a.college] : []),
       researchDirection: Array.isArray(a.researchDirection) ? a.researchDirection : [],
+      tags: Array.isArray(a.tags) ? a.tags : [],
       email: a.email || '',
       homepage: a.homepage || '',
       interestLevel: ['A', 'B', 'C'].includes(a.interestLevel) ? a.interestLevel : 'B',
@@ -875,8 +1058,10 @@ function parseAIImportInput(text) {
       notes: a.notes || '',
       schoolId: '',
       schoolName: '',
+      schoolTier: '',
       isNewSchool: false,
-      schoolMissing: false
+      schoolMissing: false,
+      schoolLocation: a.location || ''
     };
 
     const rawSchool = (a.school || '').trim();
@@ -891,14 +1076,25 @@ function parseAIImportInput(text) {
       if (matched) {
         advisor.schoolId = matched.id;
         advisor.schoolName = matched.name;
+        const incomingTier = (a.universityLevel || a.tier || '').trim();
+        advisor.schoolTier = (incomingTier && TIER_OPTIONS.includes(incomingTier)) ? incomingTier : (matched.tier || '');
+        advisor.schoolLocation = a.location || matched.location || '';
       } else {
         const key = rawSchool.toLowerCase();
         if (!newSchoolsMap[key]) {
-          newSchoolsMap[key] = { id: 'new_' + genId(), name: rawSchool, tier: '其他', location: '', notes: '' };
+          const rawTier = (a.universityLevel || a.tier || '其他').trim();
+          const validTier = TIER_OPTIONS.includes(rawTier) ? rawTier : '其他';
+          newSchoolsMap[key] = { id: 'new_' + genId(), name: rawSchool, tier: validTier, location: a.location || '', notes: '' };
+        } else {
+          if (a.location && !newSchoolsMap[key].location) newSchoolsMap[key].location = a.location;
+          const rawTier = (a.universityLevel || a.tier || '').trim();
+          if (rawTier && TIER_OPTIONS.includes(rawTier) && newSchoolsMap[key].tier === '其他') newSchoolsMap[key].tier = rawTier;
         }
         advisor.schoolId = newSchoolsMap[key].id;
         advisor.schoolName = rawSchool;
         advisor.isNewSchool = true;
+        advisor.schoolTier = newSchoolsMap[key].tier;
+        advisor.schoolLocation = newSchoolsMap[key].location;
       }
     } else {
       advisor.schoolMissing = true;
@@ -967,7 +1163,7 @@ function renderAIImportPreview(parsed) {
   const previewEl = document.getElementById('ai-import-preview');
   let html = '<table class="ai-preview-table"><thead><tr>';
   html += '<th><input type="checkbox" id="ai-check-all" onchange="toggleAllAIChecks(this)" checked></th>';
-  html += '<th>姓名</th><th>职称</th><th>研究方向</th><th>邮箱</th><th>意向</th><th>所属院校</th>';
+  html += '<th>姓名</th><th>职称</th><th>学院</th><th>研究方向</th><th>邮箱</th><th>意向</th><th>所属院校</th>';
   html += '</tr></thead><tbody>';
 
   parsed.advisors.forEach((a, i) => {
@@ -975,12 +1171,15 @@ function renderAIImportPreview(parsed) {
     html += '<td><input type="checkbox" class="ai-row-check" data-idx="' + i + '" checked></td>';
     html += '<td><strong>' + escapeHtml(a.name) + '</strong></td>';
     html += '<td>' + escapeHtml(a.title || '—') + '</td>';
+    html += '<td>' + (Array.isArray(a.college) && a.college.length > 0 ? escapeHtml(a.college.join('、')) : '—') + '</td>';
     html += '<td>' + (a.researchDirection.length > 0 ? a.researchDirection.map(d => '<span class="tag">' + escapeHtml(d) + '</span>').join('') : '—') + '</td>';
     html += '<td>' + (a.email ? escapeHtml(a.email) : '—') + '</td>';
-    html += '<td><span class="badge badge-lvl-' + a.interestLevel.toLowerCase() + '">' + a.interestLevel + '</span></td>';
+    html += '<td><span class="badge badge-lvl-' + a.interestLevel.toLowerCase() + '">' + interestLabel(a.interestLevel) + '</span></td>';
     html += '<td>' + escapeHtml(a.schoolName || '—');
     if (a.isNewSchool) html += '<span class="ai-tag-new">新建</span>';
     if (a.schoolMissing) html += '<span class="ai-tag-missing">缺失</span>';
+    if (a.schoolTier) html += '<span class="tier-tag tier-' + a.schoolTier + '" style="font-size:10px;margin-left:3px">' + escapeHtml(a.schoolTier) + '</span>';
+    if (a.schoolLocation) html += '<span style="font-size:10px;color:var(--text-secondary);margin-left:3px">' + escapeHtml(a.schoolLocation) + '</span>';
     html += '</td>';
     html += '</tr>';
   });
@@ -1093,9 +1292,12 @@ function executeAIImport() {
   let imported = 0;
   let skipped = 0;
 
-  // Build new school id map
+  // Build new school lookup: tempId → school info
   const newSchoolIdMap = {};
   _aiImportData.newSchools.forEach(ns => { newSchoolIdMap[ns.id] = ns; });
+  // Track tempId → realId for already-created new schools
+  const createdSchools = {};
+  const updatedExistingSchools = {};
 
   indices.forEach(i => {
     const a = _aiImportData.advisors[i];
@@ -1104,15 +1306,27 @@ function executeAIImport() {
     let schoolId = a.schoolId;
 
     // Resolve new school
-    if (a.isNewSchool && newSchoolIdMap[schoolId]) {
-      const ns = newSchoolIdMap[schoolId];
-      const created = addSchool({ name: ns.name, tier: ns.tier, location: ns.location || '', notes: ns.notes || '' });
-      schoolId = created.id;
-      // update map so subsequent advisors to same school get the real id
-      newSchoolIdMap[a.schoolId] = { _realId: schoolId };
-      showToast('已自动创建院校：' + ns.name);
-    } else if (a.isNewSchool && newSchoolIdMap[schoolId] && newSchoolIdMap[schoolId]._realId) {
-      schoolId = newSchoolIdMap[schoolId]._realId;
+    if (a.isNewSchool && schoolId) {
+      if (createdSchools[schoolId]) {
+        // Already created by a previous advisor in this batch
+        schoolId = createdSchools[schoolId];
+      } else if (newSchoolIdMap[schoolId]) {
+        // First time seeing this new school — create it
+        const ns = newSchoolIdMap[schoolId];
+        const created = addSchool({ name: ns.name, tier: ns.tier, location: ns.location || '', notes: ns.notes || '' });
+        createdSchools[schoolId] = created.id;
+        schoolId = created.id;
+        showToast('已自动创建院校：' + ns.name);
+      }
+    } else if (!a.isNewSchool && schoolId && !updatedExistingSchools[schoolId]) {
+      // Update existing school with latest parsed tier & location
+      updatedExistingSchools[schoolId] = true;
+      const updates = {};
+      if (a.schoolTier && TIER_OPTIONS.includes(a.schoolTier)) updates.tier = a.schoolTier;
+      if (a.schoolLocation) updates.location = a.schoolLocation;
+      if (Object.keys(updates).length > 0) {
+        updateSchool(schoolId, updates);
+      }
     }
 
     if (!schoolId || a.schoolMissing) {
@@ -1123,8 +1337,10 @@ function executeAIImport() {
     addAdvisor({
       name: a.name,
       schoolId: schoolId,
+      college: a.college || [],
       title: a.title,
       researchDirection: a.researchDirection,
+      tags: a.tags || [],
       email: a.email,
       homepage: a.homepage,
       interestLevel: a.interestLevel,
