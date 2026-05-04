@@ -942,7 +942,7 @@ function openAIImportModal() {
   _aiImportData = null;
   const systemPrompt = '请将我提供的导师信息整理成以下 JSON 格式输出。严格使用指定的英文字段名，不要使用中文字段名，必须放在一个 advisors 数组中。每个导师需包含以下字段：\n\n- name（必填）：导师姓名\n- title（必填）：职称，如教授、副教授、特任教授等\n- school（必填）：所属院校全称\n- college（必填）：所属学院，必须为字符串数组。若导师属于多个学院，请务必全部列出并放入数组中。例如 ["信息科学技术学院", "人工智能学院"]\n- location（必填）：学校所在城市，例如合肥、南京、上海等\n- universityLevel（必填）：学校层次，根据 school 识别，必须严格从以下选项中选择："C9", "华五", "985", "211", "双一流", "其他"（若同时符合多个，选最高层级，如C9>华五>985）\n- researchDirection（必填）：研究方向，字符串数组\n- email（必填）：电子邮箱\n- homepage（必填）：截图界面浏览器地址栏中显示的完整网址\n- interestLevel（必填）：A/B/C，分别表示最想去/比较想/备选，默认比较想\n- progress（必填）：未联系/已发邮件待回复/已回复沟通中/已面试/已确认接收/已放弃，默认未联系\n- notes（选填）：备注，可放荣誉、奖项等\n\n输出格式示例：\n{\n  "advisors": [\n    {\n      "name": "刘东",\n      "title": "教授",\n      "school": "中国科学技术大学",\n      "college": ["信息科学技术学院"],\n      "location": "合肥",\n      "universityLevel": "华五",\n      "researchDirection": ["图像视频处理", "编码和分析"],\n      "email": "apply4dliu@163.com",\n      "homepage": "https://iatyz.ustc.edu.cn/teacher/profile/name/刘东",\n      "interestLevel": "B",\n      "progress": "未联系",\n      "notes": "2019年国家技术发明二等奖"\n    }\n  ]\n}';
   const bodyHtml = `
-    <p class="ai-import-hint">可将导师个人信息界面截图发送给 AI，配合下方提示词进行导入。支持两种 JSON 格式：包含 school 和 advisors 的对象，或直接包含多个导师对象的数组。如 JSON 被包裹在 Markdown 代码块中，解析器会自动提取。</p>
+    <p class="ai-import-hint">可将导师个人信息界面截图发送给 AI，配合下方提示词进行导入。</p>
     <div class="form-group" style="margin-bottom:8px">
       <label style="font-size:13px">系统预设提示词（可复制给 AI 使用）</label>
       <div style="display:flex;gap:8px">
@@ -951,7 +951,6 @@ function openAIImportModal() {
       <button class="btn btn-sm" style="margin-top:6px" onclick="copyAIImportPrompt()">复制提示词</button>
     </div>
     <div class="form-group">
-      <label style="font-size:13px">粘贴 AI 输出的 JSON 数据</label>
       <textarea id="ai-import-input" class="ai-import-textarea" placeholder="在此粘贴 AI 输出的 JSON 内容..."></textarea>
     </div>
     <div id="ai-import-error" class="ai-import-error"></div>
