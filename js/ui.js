@@ -2,9 +2,40 @@
 
 const PROGRESS_OPTIONS = ['未联系', '已发邮件待回复', '已回复沟通中', '已面试', '已确认接收', '已放弃'];
 const INTEREST_OPTIONS = ['A', 'B', 'C'];
-const TITLE_OPTIONS = ['教授', '副教授', '讲师', '研究员'];
+const DEFAULT_TITLES = ['教授', '副教授', '讲师', '研究员', '特任教授', '助理教授', '副研究员', '助理研究员'];
 const TIER_OPTIONS = ['C9', '华五', '985', '211', '双一流', '其他'];
 const EVENT_TYPE_OPTIONS = ['报名截止', '材料提交', '面试时间', '结果公布', '其他'];
+
+function getAllTitles() {
+  const advisors = getAdvisors();
+  const existing = advisors.map(a => a.title).filter(Boolean);
+  const merged = [...new Set([...DEFAULT_TITLES, ...existing])];
+  merged.sort((a, b) => {
+    const ai = DEFAULT_TITLES.indexOf(a);
+    const bi = DEFAULT_TITLES.indexOf(b);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return a.localeCompare(b);
+  });
+  return merged;
+}
+
+function getCollegesBySchool(schoolId) {
+  const advisors = getAdvisors();
+  const colleges = advisors
+    .filter(a => a.schoolId === schoolId && Array.isArray(a.college))
+    .flatMap(a => a.college);
+  return [...new Set(colleges)].sort();
+}
+
+function getDirectionsBySchool(schoolId) {
+  const advisors = getAdvisors();
+  const dirs = advisors
+    .filter(a => a.schoolId === schoolId && Array.isArray(a.researchDirection))
+    .flatMap(a => a.researchDirection);
+  return [...new Set(dirs)].sort();
+}
 
 // ===== Interest Label =====
 
@@ -154,7 +185,7 @@ function renderDashboard() {
       </select>
       <select class="filter-select" id="filterTitle" onchange="applyDashboardFilters()">
         <option value="">全部职称</option>
-        ${TITLE_OPTIONS.map(t => `<option value="${t}">${t}</option>`).join('')}
+        ${getAllTitles().map(t => `<option value="${t}">${t}</option>`).join('')}
       </select>
       <input class="filter-input" id="filterSearch" type="text" placeholder="搜索姓名、学院、职称、院校、研究方向..." oninput="debounceResults()">
       <button class="btn btn-primary" onclick="applyDashboardFilters()">筛选</button>
@@ -296,6 +327,10 @@ function editAdvisor(id) {
 function advisorFormHTML(advisor) {
   const schools = getSchools();
   const d = advisor || {};
+  const allTitles = getAllTitles();
+  const currentSchoolId = d.schoolId || '';
+  const collegeOptions = currentSchoolId ? getCollegesBySchool(currentSchoolId) : [];
+  const directionOptions = currentSchoolId ? getDirectionsBySchool(currentSchoolId) : [];
   return `
     <div class="form-group">
       <label>姓名 *</label>
@@ -304,23 +339,26 @@ function advisorFormHTML(advisor) {
     <div class="form-row">
       <div class="form-group">
         <label>所属院校 *</label>
-        <select id="af-schoolId" required>
+        <select id="af-schoolId" required onchange="onSchoolChange()">
           <option value="">请选择</option>
           ${schools.map(s => `<option value="${s.id}" ${d.schoolId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
         </select>
       </div>
       <div class="form-group">
         <label>所属学院（用逗号分隔，可填多个）</label>
-        <input id="af-college" type="text" value="${escapeHtml(Array.isArray(d.college) ? d.college.join('，') : (d.college || ''))}" placeholder="例：计算机科学与技术学院，人工智能学院">
+        <input id="af-college" type="text" list="dl-college" value="${escapeHtml(Array.isArray(d.college) ? d.college.join('，') : (d.college || ''))}" placeholder="例：计算机科学与技术学院，人工智能学院">
+        <datalist id="dl-college">
+          ${collegeOptions.map(c => `<option value="${escapeHtml(c)}">`).join('')}
+        </datalist>
       </div>
     </div>
     <div class="form-row">
       <div class="form-group">
         <label>职称</label>
-        <select id="af-title">
-          <option value="">请选择</option>
-          ${TITLE_OPTIONS.map(t => `<option value="${t}" ${d.title === t ? 'selected' : ''}>${t}</option>`).join('')}
-        </select>
+        <input id="af-title" type="text" list="dl-title" value="${escapeHtml(d.title || '')}" placeholder="请选择或输入职称">
+        <datalist id="dl-title">
+          ${allTitles.map(t => `<option value="${escapeHtml(t)}">`).join('')}
+        </datalist>
       </div>
       <div class="form-group">
         <label>最近联系</label>
@@ -332,7 +370,10 @@ function advisorFormHTML(advisor) {
     </div>
     <div class="form-group">
       <label>研究方向（用逗号分隔）</label>
-      <input id="af-directions" type="text" value="${escapeHtml((d.researchDirection || []).join('，'))}" placeholder="例：机器学习，自然语言处理，计算机视觉">
+      <input id="af-directions" type="text" list="dl-directions" value="${escapeHtml((d.researchDirection || []).join('，'))}" placeholder="例：机器学习，自然语言处理，计算机视觉">
+      <datalist id="dl-directions">
+        ${directionOptions.map(dir => `<option value="${escapeHtml(dir)}">`).join('')}
+      </datalist>
     </div>
     <div class="form-group">
       <label>自定义标签（用逗号分隔）</label>
@@ -421,6 +462,20 @@ function saveAdvisorFromForm(editId) {
   }
   hideModal();
   renderDashboard();
+}
+
+function onSchoolChange() {
+  const schoolId = document.getElementById('af-schoolId').value;
+  const colleges = schoolId ? getCollegesBySchool(schoolId) : [];
+  const dirs = schoolId ? getDirectionsBySchool(schoolId) : [];
+  const dlCollege = document.getElementById('dl-college');
+  const dlDirs = document.getElementById('dl-directions');
+  if (dlCollege) {
+    dlCollege.innerHTML = colleges.map(c => `<option value="${escapeHtml(c)}">`).join('');
+  }
+  if (dlDirs) {
+    dlDirs.innerHTML = dirs.map(d => `<option value="${escapeHtml(d)}">`).join('');
+  }
 }
 
 function deleteAdvisorConfirm(id) {
